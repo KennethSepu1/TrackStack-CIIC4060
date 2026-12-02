@@ -4,9 +4,10 @@ from psycopg import sql
 from psycopg.rows import dict_row
 
 from backend.dao._geometry import (
+    BBOX_FILTER,
+    bbox_parameters,
     geometry_to_ewkb,
     list_parameters,
-    normalize_bbox,
     normalize_name,
     normalize_nonnegative_bigint,
 )
@@ -17,6 +18,8 @@ _DETAIL_COLUMNS = sql.SQL(
     "road_id, name, speed_limit_kph, is_oneway, direction, "
     "ST_AsGeoJSON(geom)::jsonb AS geom, created_at"
 )
+_SUMMARY_COLUMNS = sql.SQL("road_id, name, speed_limit_kph, created_at")
+_MAP_COLUMNS = sql.SQL("{}, ST_AsGeoJSON(geom)::jsonb AS geom").format(_SUMMARY_COLUMNS)
 _ROAD_FILTERS = sql.SQL(
     """
     (%(name)s::text IS NULL OR strpos(lower(name), lower(%(name)s::text)) > 0)
@@ -24,17 +27,7 @@ _ROAD_FILTERS = sql.SQL(
     AND (%(max_speed_kph)s::bigint IS NULL OR speed_limit_kph <= %(max_speed_kph)s)
     """
 )
-_ROAD_LIST_FILTERS = sql.SQL(
-    """
-    {}
-    AND (
-        %(min_lon)s::double precision IS NULL
-        OR ST_Intersects(geom, ST_MakeEnvelope(
-            %(min_lon)s, %(min_lat)s, %(max_lon)s, %(max_lat)s, 4326
-        ))
-    )
-    """
-).format(_ROAD_FILTERS)
+_ROAD_LIST_FILTERS = sql.SQL("{} AND {}").format(_ROAD_FILTERS, BBOX_FILTER)
 _FEATURE_PROPERTIES = (
     "road_id", "name", "speed_limit_kph", "is_oneway", "direction", "created_at"
 )
@@ -56,11 +49,6 @@ def _filter_params(limit, offset, name, min_speed_kph, max_speed_kph):
         **list_parameters(limit, offset, name),
         **_speed_filter_params(min_speed_kph, max_speed_kph),
     }
-
-
-def _bbox_params(bbox):
-    min_lon, min_lat, max_lon, max_lat = normalize_bbox(bbox)
-    return dict(min_lon=min_lon, min_lat=min_lat, max_lon=max_lon, max_lat=max_lat)
 
 
 def _normalize_oneway(value: bool | None) -> bool | None:
@@ -95,19 +83,22 @@ class RoadSegmentDAO:
         min_speed_kph: int | None = None,
         max_speed_kph: int | None = None,
         bbox: tuple[float, float, float, float] | None = None,
+        include_geometry: bool = False,
     ):
-        """Return a stable page of road summaries matching all supplied filters."""
+        """Return matching road segments with optional GeoJSON line strings."""
         params = _filter_params(limit, offset, name, min_speed_kph, max_speed_kph)
-        params.update(_bbox_params(bbox))
+        params.update(bbox_parameters(bbox))
         query = sql.SQL(
             """
-            SELECT road_id, name, speed_limit_kph, created_at
+            SELECT {}
             FROM projectfall2026.road_segment
             WHERE {}
             ORDER BY road_id
             LIMIT %(limit)s OFFSET %(offset)s
             """
-        ).format(_ROAD_LIST_FILTERS)
+        ).format(
+            _MAP_COLUMNS if include_geometry else _SUMMARY_COLUMNS, _ROAD_LIST_FILTERS
+        )
         with get_connection() as conn, conn.cursor(row_factory=dict_row) as cursor:
             cursor.execute(query, params)
             return cursor.fetchall()
@@ -126,7 +117,7 @@ class RoadSegmentDAO:
         params = {
             "name": name,
             **_speed_filter_params(min_speed_kph, max_speed_kph),
-            **_bbox_params(bbox),
+            **bbox_parameters(bbox),
         }
         query = sql.SQL(
             "SELECT count(*) FROM projectfall2026.road_segment WHERE {}"

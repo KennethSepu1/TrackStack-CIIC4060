@@ -61,6 +61,7 @@ The script rebuilds the database from scratch on every run:
 1. It starts PostgreSQL 17 and PostGIS 3.5 on port `55433`.
 2. It loads the Phase I data.
 3. It applies [SQL/phase2_schema_and_ids.sql](SQL/phase2_schema_and_ids.sql), which moves the tables to `projectfall2026` and adds generated IDs.
+4. It applies [SQL/phase3_user_accounts.sql](SQL/phase3_user_accounts.sql) to create the account table. The [database changelog](docs/database_changelog.md) describes the migration.
 
 On Windows, run it from Git Bash or WSL. To remove it, run `docker compose -p ciic4060-stage2 down -v`.
 
@@ -69,6 +70,8 @@ Run the API locally:
 ```sh
 python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
+
+See the [Phase III DAO integration guide](docs/phase3_dao_contract.md) for the account and map contracts.
 
 ## API tests
 

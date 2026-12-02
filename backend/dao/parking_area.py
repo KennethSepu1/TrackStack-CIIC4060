@@ -2,34 +2,26 @@ from psycopg import sql
 from psycopg.rows import dict_row
 
 from backend.dao._geometry import (
+    BBOX_FILTER,
+    bbox_parameters,
     geometry_to_ewkb,
     list_parameters,
-    normalize_bbox,
     normalize_name,
     normalize_nonnegative_bigint,
 )
 from backend.db import get_connection
 
 
+_SUMMARY_FIELDS = sql.SQL("parking_area_id, name, capacity, created_at")
 _DETAIL_FIELDS = sql.SQL(
     "parking_area_id, name, capacity, ST_AsGeoJSON(geom)::jsonb AS geom, created_at"
 )
 _PARKING_FILTERS = sql.SQL(
     """
     (%(name)s::text IS NULL OR strpos(lower(name), lower(%(name)s)) > 0)
-    AND (
-        %(min_lon)s::double precision IS NULL
-        OR ST_Intersects(geom, ST_MakeEnvelope(
-            %(min_lon)s, %(min_lat)s, %(max_lon)s, %(max_lat)s, 4326
-        ))
-    )
+    AND {}
     """
-)
-
-
-def _bbox_params(bbox):
-    min_lon, min_lat, max_lon, max_lat = normalize_bbox(bbox)
-    return dict(min_lon=min_lon, min_lat=min_lat, max_lon=max_lon, max_lat=max_lat)
+).format(BBOX_FILTER)
 
 
 class ParkingAreaDAO:
@@ -49,19 +41,22 @@ class ParkingAreaDAO:
         offset: int,
         name: str | None = None,
         bbox: tuple[float, float, float, float] | None = None,
+        include_geometry: bool = False,
     ):
-        """Return a page of summaries for parking areas that match the filters."""
+        """Return matching parking areas with optional GeoJSON polygons."""
         params = list_parameters(limit, offset, name)
-        params.update(_bbox_params(bbox))
+        params.update(bbox_parameters(bbox))
         query = sql.SQL(
             """
-            SELECT parking_area_id, name, capacity, created_at
+            SELECT {}
             FROM projectfall2026.parking_area
             WHERE {}
             ORDER BY parking_area_id
             LIMIT %(limit)s OFFSET %(offset)s
             """
-        ).format(_PARKING_FILTERS)
+        ).format(
+            _DETAIL_FIELDS if include_geometry else _SUMMARY_FIELDS, _PARKING_FILTERS
+        )
         with get_connection() as conn, conn.cursor(row_factory=dict_row) as cursor:
             cursor.execute(query, params)
             return cursor.fetchall()
@@ -75,7 +70,7 @@ class ParkingAreaDAO:
         """Return the number of parking areas matching the list filters."""
         if name is not None and not isinstance(name, str):
             raise ValueError("name filter must be text.")
-        params = {"name": name, **_bbox_params(bbox)}
+        params = {"name": name, **bbox_parameters(bbox)}
         query = sql.SQL(
             "SELECT count(*) FROM projectfall2026.parking_area WHERE {}"
         ).format(_PARKING_FILTERS)

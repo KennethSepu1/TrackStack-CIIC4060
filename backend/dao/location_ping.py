@@ -1,5 +1,6 @@
 from psycopg.rows import dict_row
 
+from backend.dao._geometry import BBOX_FILTER, bbox_parameters, list_parameters
 from backend.db import get_connection
 
 from datetime import datetime
@@ -10,7 +11,6 @@ from psycopg.types.json import Jsonb
 
 from psycopg import sql
 
-
 _PING_TIME_FILTERS = sql.SQL(
     "(%(from_ts)s::timestamp IS NULL OR ts >= %(from_ts)s) "
     "AND (%(to_ts)s::timestamp IS NULL OR ts <= %(to_ts)s)"
@@ -19,17 +19,22 @@ _PING_FILTERS = sql.SQL(
     """
     (%(vehicle_id)s::bigint IS NULL OR vehicle_id = %(vehicle_id)s)
     AND {}
-    AND (
-        %(min_lon)s::double precision IS NULL
-        OR ST_Intersects(
-            geom,
-            ST_MakeEnvelope(
-                %(min_lon)s, %(min_lat)s, %(max_lon)s, %(max_lat)s, 4326
-            )
-        )
+    AND {}
+    """
+).format(_PING_TIME_FILTERS, BBOX_FILTER)
+
+
+_LATEST_VEHICLE_PINGS = sql.SQL(
+    """
+    WITH latest AS (
+        SELECT DISTINCT ON (vehicle_id) vehicle_id, ping_id, ts, speed_kph, geom
+        FROM projectfall2026.location_ping
+        WHERE vehicle_id IS NOT NULL AND ts IS NOT NULL
+        ORDER BY vehicle_id, ts DESC, ping_id DESC
     )
     """
-).format(_PING_TIME_FILTERS)
+)
+_LATEST_MAP_FILTERS = sql.SQL("NOT ST_IsEmpty(latest.geom) AND {}").format(BBOX_FILTER)
 
 
 def _list_filter_params(vehicle_id, from_ts, to_ts, bbox):
@@ -48,7 +53,48 @@ def _list_filter_params(vehicle_id, from_ts, to_ts, bbox):
 class InvalidPingVehicleError(ValueError):
     """The vehicle referenced by the ping does not exist."""
 
+
 class LocationPingDAO:
+    def list_latest_vehicle_pings(
+        self,
+        *,
+        limit: int,
+        offset: int,
+        bbox: tuple[float, float, float, float] | None = None,
+    ):
+        """Page the latest timestamped pings whose selected location can be mapped."""
+        params = list_parameters(limit, offset, None)
+        params.update(bbox_parameters(bbox))
+        query = sql.SQL(
+            """
+            {}
+            SELECT latest.vehicle_id, vehicle.plate_number,
+                   latest.ping_id, latest.ts, latest.speed_kph,
+                   ST_AsGeoJSON(latest.geom)::jsonb AS geom
+            FROM latest
+            JOIN projectfall2026.vehicle AS vehicle USING (vehicle_id)
+            WHERE {}
+            ORDER BY latest.vehicle_id
+            LIMIT %(limit)s OFFSET %(offset)s
+            """
+        ).format(_LATEST_VEHICLE_PINGS, _LATEST_MAP_FILTERS)
+        with get_connection() as conn, conn.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(query, params)
+            return cursor.fetchall()
+
+    def count_latest_vehicle_pings(
+        self,
+        *,
+        bbox: tuple[float, float, float, float] | None = None,
+    ) -> int:
+        """Count vehicles whose latest ping matches the map filters."""
+        query = sql.SQL("{} SELECT count(*) FROM latest WHERE {}").format(
+            _LATEST_VEHICLE_PINGS, _LATEST_MAP_FILTERS
+        )
+        params = bbox_parameters(bbox)
+        with get_connection() as conn:
+            return conn.execute(query, params).fetchone()[0]
+
     def get_location_ping(self, ping_id: int):
         """Return a location ping, or None if it does not exist."""
         with get_connection() as conn, conn.cursor(row_factory=dict_row) as cursor:
