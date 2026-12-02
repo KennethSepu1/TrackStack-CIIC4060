@@ -111,5 +111,8 @@ SQL
 
 psql_db -f - < SQL/verify_phase2_ids.sql
 
+echo "==> Applying SQL/phase3_user_accounts.sql"
+psql_db -q -f - < SQL/phase3_user_accounts.sql
+
 echo "==> Docker database ready"
 echo "export DATABASE_URL='$DOCKER_URL'"

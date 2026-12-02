@@ -1,4 +1,20 @@
+from psycopg import sql
 from psycopg.types.json import Jsonb
+
+
+BBOX_FILTER = sql.SQL(
+    """
+    (
+        %(min_lon)s::double precision IS NULL
+        OR ST_Intersects(
+            geom,
+            ST_MakeEnvelope(
+                %(min_lon)s, %(min_lat)s, %(max_lon)s, %(max_lat)s, 4326
+            )
+        )
+    )
+    """
+)
 
 
 def normalize_name(value: str) -> str:
@@ -45,6 +61,11 @@ def normalize_bbox(bbox):
     ):
         raise ValueError("bbox must use WGS84 coordinates with min < max.")
     return min_lon, min_lat, max_lon, max_lat
+
+
+def bbox_parameters(bbox) -> dict:
+    min_lon, min_lat, max_lon, max_lat = normalize_bbox(bbox)
+    return dict(min_lon=min_lon, min_lat=min_lat, max_lon=max_lon, max_lat=max_lat)
 
 
 def _positions(value, minimum: int) -> list:
