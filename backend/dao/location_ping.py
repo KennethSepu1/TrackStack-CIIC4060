@@ -95,6 +95,30 @@ class LocationPingDAO:
         with get_connection() as conn:
             return conn.execute(query, params).fetchone()[0]
 
+    def list_daily_ping_counts(self, *, limit: int, offset: int):
+        """Page recorded ping totals by UTC date, oldest first."""
+        params = list_parameters(limit, offset, None)
+        with get_connection() as conn, conn.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                SELECT ts::date AS date, count(*) AS ping_count
+                FROM projectfall2026.location_ping
+                WHERE ts IS NOT NULL
+                GROUP BY ts::date
+                ORDER BY date
+                LIMIT %(limit)s OFFSET %(offset)s
+                """,
+                params,
+            )
+            return cursor.fetchall()
+
+    def count_daily_ping_days(self) -> int:
+        """Count dates containing recorded pings before pagination."""
+        with get_connection() as conn:
+            return conn.execute(
+                "SELECT count(DISTINCT ts::date) FROM projectfall2026.location_ping"
+            ).fetchone()[0]
+
     def get_location_ping(self, ping_id: int):
         """Return a location ping, or None if it does not exist."""
         with get_connection() as conn, conn.cursor(row_factory=dict_row) as cursor:
