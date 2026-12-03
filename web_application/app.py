@@ -4,6 +4,7 @@ import streamlit as st
 
 import api_client
 import auth
+import map_views
 import tracking_views
 
 
@@ -23,15 +24,13 @@ def daily_ping_counts_page() -> None:
 
 
 def parking_areas_page() -> None:
-    """Placeholder until the parking areas page is built in #39."""
-    st.title("Parking areas")
-    st.info("The parking areas map and table are coming in #39.")
+    """Parking areas on a map and in a table, with a bbox filter (#39)."""
+    map_views.render_parking_areas(api_client.load_items)
 
 
 def road_segments_page() -> None:
-    """Placeholder until the road segments page is built in #39."""
-    st.title("Road segments")
-    st.info("The road segments map and table are coming in #39.")
+    """Road segments on a map and in a table, with a bbox filter (#39)."""
+    map_views.render_road_segments(api_client.load_items)
 
 
 def public_pages() -> list:
