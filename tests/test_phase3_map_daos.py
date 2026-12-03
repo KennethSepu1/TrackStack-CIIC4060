@@ -6,9 +6,12 @@ from datetime import datetime
 
 import psycopg
 import pytest
+from fastapi.testclient import TestClient
 from psycopg.conninfo import conninfo_to_dict
 
-from backend.dao import location_ping, parking_area, road_segment
+from backend.dao import location_ping, parking_area, road_segment, trip
+from backend.dao.user import UserDAO
+from backend.main import app
 
 
 # The official tracking dataset is far from this region.
@@ -35,13 +38,25 @@ def database(monkeypatch):
         def fixture_connection():
             return nullcontext(connection)
 
-        for dao_module in (location_ping, parking_area, road_segment):
+        for dao_module in (location_ping, parking_area, road_segment, trip):
             monkeypatch.setattr(dao_module, "get_connection", fixture_connection)
         with connection.transaction(force_rollback=True):
             yield connection
 
 
-def test_latest_vehicle_pings_select_before_filtering_and_pagination(database):
+@pytest.fixture
+def map_client(monkeypatch):
+    monkeypatch.setenv("TRACKSTACK_SESSION_SECRET", "test signing key never used for deployment")
+    monkeypatch.setattr(
+        UserDAO, "authenticate_user", lambda *_args, **_kwargs: {"user_id": 1, "email": "map@example.test"}
+    )
+    with TestClient(app) as client:
+        login = client.post("/api/v1/auth/login", json={"email": "map@example.test", "password": "test password"})
+        client.headers["Authorization"] = f"Bearer {login.json()['access_token']}"
+        yield client
+
+
+def test_latest_vehicle_pings_select_before_filtering_and_pagination(database, map_client):
     database.execute(
         """
         INSERT INTO projectfall2026.vehicle (vehicle_id, plate_number)
@@ -96,8 +111,22 @@ def test_latest_vehicle_pings_select_before_filtering_and_pagination(database):
         (-104, -205),
     ]
 
+    params = {"bbox": ",".join(map(str, MAP_BBOX)), "limit": 1}
+    latest_path = "/api/v1/maps/latest-pings"
+    first = map_client.get(latest_path, params=params)
+    second = map_client.get(latest_path, params={**params, "offset": 1})
+    third = map_client.get(latest_path, params={**params, "offset": 2})
+    assert first.status_code == second.status_code == third.status_code == 200
+    assert first.json() == {
+        "items": [{**first_page[0], "ts": "2026-11-01T13:00:00Z"}],
+        "limit": 1, "offset": 0, "count": 2,
+    }
+    assert second.json()["count"] == 2
+    assert [row["vehicle_id"] for row in second.json()["items"]] == [-104]
+    assert third.json()["items"] == []
 
-def test_parking_map_returns_intersecting_polygons_and_popup_fields(database):
+
+def test_parking_map_returns_intersecting_polygons_and_popup_fields(database, map_client):
     database.execute(
         """
         INSERT INTO projectfall2026.parking_area (parking_area_id, name, capacity, geom)
@@ -126,9 +155,13 @@ def test_parking_map_returns_intersecting_polygons_and_popup_fields(database):
     assert dao.count_parking_areas(**filters) == 2
     assert dao.list_parking_areas(limit=1, offset=2, include_geometry=True, **filters) == []
     assert "geom" not in dao.list_parking_areas(limit=1, offset=0, **filters)[0]
+    result = map_client.get("/api/v1/maps/parking-areas", params={"bbox": ",".join(map(str, MAP_BBOX))})
+    assert result.status_code == 200
+    assert result.json()["count"] == 2
+    assert result.json()["items"] == first_page + second_page
 
 
-def test_road_map_returns_intersecting_lines_and_popup_fields(database):
+def test_road_map_returns_intersecting_lines_and_popup_fields(database, map_client):
     database.execute(
         """
         INSERT INTO projectfall2026.road_segment (road_id, name, speed_limit_kph, geom)
@@ -158,3 +191,49 @@ def test_road_map_returns_intersecting_lines_and_popup_fields(database):
     assert dao.count_road_segments(**filters) == 2
     assert dao.list_road_segments(limit=1, offset=2, include_geometry=True, **filters) == []
     assert "geom" not in dao.list_road_segments(limit=1, offset=0, **filters)[0]
+    params = {"bbox": ",".join(map(str, MAP_BBOX))}
+    result = map_client.get("/api/v1/maps/road-segments", params=params)
+    assert result.status_code == 200
+    assert result.json()["count"] == 2
+    assert result.json()["items"] == first_page + second_page
+    assert map_client.get("/api/v1/road-segments/geojson", params=params).status_code == 400
+
+
+@pytest.mark.parametrize("query", ["bbox=invalid", "bbox=1,1,1,2", "bbox=nan,0,1,1", "limit=0", "limit=1001", "offset=-1"])
+def test_map_query_validation_does_not_require_database(map_client, query):
+    assert map_client.get(f"/api/v1/maps/latest-pings?{query}").status_code == 400
+
+
+def test_map_requires_authentication():
+    with TestClient(app) as client:
+        assert client.get("/api/v1/maps/latest-pings").status_code == 401
+
+
+def test_breadcrumb_page_matches_official_ping_and_trip_rows(database, map_client):
+    ping_rows = database.execute(
+        """
+        SELECT vehicle_id, ping_id, ts FROM projectfall2026.location_ping
+        WHERE vehicle_id = (
+            SELECT vehicle_id FROM projectfall2026.location_ping
+            WHERE vehicle_id > 0 AND ts IS NOT NULL
+            GROUP BY vehicle_id ORDER BY count(*) DESC, vehicle_id LIMIT 1
+        ) AND ts IS NOT NULL
+        ORDER BY ts, ping_id
+        """
+    ).fetchall()
+    vehicle_id = ping_rows[0][0]
+    params = {"from_ts": f"{ping_rows[0][2].isoformat()}Z", "to_ts": f"{ping_rows[-1][2].isoformat()}Z", "limit": 2}
+    path = f"/api/v1/tracking/vehicles/{vehicle_id}/breadcrumb"
+    first = map_client.get(path, params=params)
+    second = map_client.get(path, params={**params, "offset": 2})
+    assert first.status_code == second.status_code == 200
+    assert first.json()["count"] == len(ping_rows)
+    items = first.json()["items"] + second.json()["items"]
+    assert [item["ping_id"] for item in items] == [row[1] for row in ping_rows[:4]]
+    for item, (_, _, ts) in zip(items, ping_rows[:4], strict=True):
+        matches = database.execute(
+            """SELECT trip_id FROM projectfall2026.trip
+            WHERE vehicle_id = %s AND %s BETWEEN start_ts AND end_ts ORDER BY trip_id""",
+            (vehicle_id, ts),
+        ).fetchall()
+        assert item["trip_ids"] == [match[0] for match in matches]

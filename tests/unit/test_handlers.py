@@ -15,11 +15,16 @@ client = TestClient(app)
 
 
 def test_all_39_operations_are_registered():
+    phase2_tags = {
+        "drivers", "location-pings", "parking-areas", "road-segments", "trips",
+        "vehicle-assignments", "vehicles",
+    }
     operations = {
         (method, path)
         for path, methods in app.openapi()["paths"].items()
         if path.startswith("/api/v1")
-        for method in methods
+        for method, operation in methods.items()
+        if phase2_tags.intersection(operation.get("tags", ()))
     }
     assert len(operations) == 39
 

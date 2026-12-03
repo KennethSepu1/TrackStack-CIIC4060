@@ -7,9 +7,11 @@ from uuid import uuid4
 
 import psycopg
 import pytest
+from fastapi.testclient import TestClient
 from psycopg.conninfo import conninfo_to_dict
 
 from backend.dao.user import DuplicateEmailError, UserDAO
+from backend.main import app
 
 
 @pytest.fixture
@@ -77,3 +79,21 @@ def test_concurrent_signup_with_the_same_normalized_email_keeps_one_account(acco
     assert sum(result is not None for result in results) == 1
     for password, result in zip(passwords, results, strict=True):
         assert dao.authenticate_user(email=email, password=password) == result
+
+
+def test_api_registers_and_authenticates_persisted_account(accounts, monkeypatch):
+    _, (email, _) = accounts
+    monkeypatch.setenv("TRACKSTACK_SESSION_SECRET", "local test session signing secret only")
+    credentials = {"email": email, "password": "test password persisted via API"}
+    with TestClient(app, base_url="http://localhost/api/v1/") as client:
+        registered = client.post("auth/signup", json=credentials)
+        assert registered.status_code == 201
+        assert registered.json() == {"user_id": registered.json()["user_id"], "email": email}
+        assert client.post("auth/signup", json=credentials).status_code == 409
+        assert client.post("auth/login", json={**credentials, "password": "wrong"}).status_code == 401
+        session = client.post("auth/login", json=credentials)
+        assert session.status_code == 200
+        result = client.get(
+            "auth/session", headers={"Authorization": f"Bearer {session.json()['access_token']}"}
+        )
+    assert result.json() == registered.json()

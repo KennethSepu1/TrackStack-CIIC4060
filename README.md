@@ -23,6 +23,8 @@ The first request can take about a minute, because the Render free tier puts the
 
 The full endpoint contract is in [docs/phase2_endpoints.md](docs/phase2_endpoints.md). Trip time filters return trips that overlap the requested range. The default page size is 20, or 15000 for `/api/v1/road-segments/geojson`.
 
+See [Phase III API](docs/phase3_endpoints.md) for signup, login, session verification, and the `TRACKSTACK_SESSION_SECRET` environment variable.
+
 ## Database access
 
 | Setting  | Value                                                     |
