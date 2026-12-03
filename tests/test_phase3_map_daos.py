@@ -2,7 +2,7 @@
 
 import os
 from contextlib import nullcontext
-from datetime import datetime
+from datetime import datetime, time, timedelta
 
 import psycopg
 import pytest
@@ -237,3 +237,54 @@ def test_breadcrumb_page_matches_official_ping_and_trip_rows(database, map_clien
             (vehicle_id, ts),
         ).fetchall()
         assert item["trip_ids"] == [match[0] for match in matches]
+
+
+def test_daily_ping_counts_match_official_dataset(database):
+    expected = database.execute(
+        """
+        SELECT date_trunc('day', ts)::date AS ping_day, count(ts)
+        FROM projectfall2026.location_ping
+        WHERE ts IS NOT NULL
+        GROUP BY ping_day
+        ORDER BY ping_day
+        """
+    ).fetchall()
+    assert expected
+
+    dao = location_ping.LocationPingDAO()
+    rows = dao.list_daily_ping_counts(limit=len(expected), offset=0)
+    assert [(row["date"], row["ping_count"]) for row in rows] == expected
+    assert dao.count_daily_ping_days() == len(expected)
+
+
+def test_daily_ping_counts_page_at_utc_midnight_in_non_utc_session(database):
+    before, day_count = database.execute(
+        """
+        SELECT max(ts)::date, count(DISTINCT date_trunc('day', ts))
+        FROM projectfall2026.location_ping
+        """
+    ).fetchone()
+    first_day = before + timedelta(days=1)
+    second_day = first_day + timedelta(days=1)
+    just_before_midnight = datetime.combine(first_day, time.max)
+    midnight = datetime.combine(second_day, time.min)
+    just_after_midnight = midnight + timedelta(microseconds=1)
+
+    database.execute("SET LOCAL TIME ZONE 'America/Los_Angeles'")
+    database.execute(
+        """
+        INSERT INTO projectfall2026.location_ping (ping_id, ts)
+        VALUES (-113, %s), (-112, %s), (-111, %s), (-110, NULL)
+        """,
+        (just_before_midnight, midnight, just_after_midnight),
+    )
+
+    dao = location_ping.LocationPingDAO()
+    assert dao.list_daily_ping_counts(limit=1, offset=day_count) == [
+        {"date": first_day, "ping_count": 1}
+    ]
+    assert dao.list_daily_ping_counts(limit=1, offset=day_count + 1) == [
+        {"date": second_day, "ping_count": 2}
+    ]
+    assert dao.count_daily_ping_days() == day_count + 2
+    assert dao.list_daily_ping_counts(limit=1, offset=day_count + 2) == []

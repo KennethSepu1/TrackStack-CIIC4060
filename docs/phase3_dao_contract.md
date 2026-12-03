@@ -39,3 +39,15 @@ Parking and road records are ordered by their IDs. Without a bbox, rows with
 missing geometry can have `geom=None`. Streamlit can use one collection of
 drawable records for both the map and the table. For the Phase III API, use
 additive map routes so existing Phase II clients keep their response contracts.
+
+## Daily ping counts
+
+`LocationPingDAO.list_daily_ping_counts(limit=..., offset=...)` returns `date`
+(a Python `datetime.date`) and `ping_count` (an integer) in ascending date order.
+`count_daily_ping_days()` gives the total number of dates before pagination.
+Use the ISO `YYYY-MM-DD` representation when serializing each date for the API.
+
+Each `location_ping.ts` is stored as a timestamp without time zone representing
+UTC. The DAO casts it directly to a date, so a ping at midnight starts the next
+UTC day regardless of the database session time zone. Rows with a missing `ts`
+are skipped. Dates with at least one recorded ping appear in the result.
