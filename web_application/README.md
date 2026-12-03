@@ -9,6 +9,7 @@ The Streamlit frontend for the TrackStack API. It is a separate project from `ba
 | `api_client.py` | The shared HTTP client: API address, timeouts, error messages, bearer token, and `load_items` |
 | `helpers.py` | Bounding box validation and result/pagination helpers |
 | `tracking_views.py` | Tracking pages (#40) |
+| `map_views.py` | Parking area and road segment pages: bbox form, map, selection details and a matching table (#39) |
 
 ## Run locally
 
@@ -54,10 +55,10 @@ The tests use a fake HTTP layer and Streamlit's `AppTest`, so they need no API o
 
 ## Adding a protected page
 
-Write a render function that takes the loader, as `tracking_views.py` does, and register it in `protected_pages()` in `app.py`:
+Write a render function that takes the loader, as `tracking_views.py` and `map_views.py` do, and register it in `protected_pages()` in `app.py`:
 
 ```python
-def render_parking_areas(load_items):
+def render_my_page(load_items):
     rows = load_items("/maps/parking-areas", {"bbox": "-67.2,18.1,-67.05,18.3"})
 ```
 
