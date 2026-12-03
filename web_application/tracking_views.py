@@ -10,6 +10,10 @@ import streamlit as st
 PageLoader = Callable[[str, Mapping[str, str]], list[dict[str, Any]]]
 _PING_COLUMNS = ("vehicle_id", "plate_number", "ping_id", "ts", "speed_kph")
 _LATEST_LAYER = "trackstack-latest-pings"
+# Marker radius in screen pixels. Using the same min and max pixel radius keeps
+# every dot this size at any zoom. (radius_units="pixels" does not work here:
+# pydeck sends plain strings as expressions, so deck.gl never sees "pixels".)
+_DOT_PIXELS = 5
 
 
 def _load(loader: PageLoader, path: str, params: Mapping[str, str]) -> list[dict[str, Any]]:
@@ -90,12 +94,14 @@ def render_latest_pings(load_items: PageLoader) -> None:
         id=_LATEST_LAYER,
         data=markers,
         get_position="position",
-        get_radius=7,
-        radius_units="pixels",
+        radius_min_pixels=_DOT_PIXELS,
+        radius_max_pixels=_DOT_PIXELS,
         get_fill_color=[30, 91, 183],
         get_line_color=[255, 255, 255],
         stroked=True,
+        # Fixed outline width too, so it does not grow when zoomed in.
         line_width_min_pixels=2,
+        line_width_max_pixels=2,
         pickable=True,
     )
     selection = st.pydeck_chart(
@@ -163,37 +169,39 @@ def render_breadcrumb(load_items: PageLoader) -> None:
         label = "Trip ID" if len(trip_ids) == 1 else "Trip IDs"
         st.write(f"{label}: {', '.join(map(str, trip_ids))}")
 
-    positions = [position for row in rows if (position := _position(row)) is not None]
-    if positions:
-        layers = []
-        endpoints = [{"position": positions[0], "color": [34, 144, 100]}]
-        if len(positions) > 1:
-            endpoints.append({"position": positions[-1], "color": [205, 66, 66]})
-            layers.append(
-                pdk.Layer(
-                    "PathLayer",
-                    id="trackstack-breadcrumb-path",
-                    data=[{"path": positions}],
-                    get_path="path",
-                    get_color=[30, 91, 183],
-                    width_min_pixels=3,
-                )
-            )
+    # The map and the table show the same pings: the ones that have coordinates.
+    mapped = [row for row in rows if _position(row) is not None]
+    if not mapped:
+        st.info("The pings in this interval have no map coordinates.")
+        return
+    positions = [_position(row) for row in mapped]
+    layers = []
+    endpoints = [{"position": positions[0], "color": [34, 144, 100]}]
+    if len(positions) > 1:
+        endpoints.append({"position": positions[-1], "color": [205, 66, 66]})
         layers.append(
             pdk.Layer(
-                "ScatterplotLayer",
-                id="trackstack-breadcrumb-endpoints",
-                data=endpoints,
-                get_position="position",
-                get_radius=6,
-                radius_units="pixels",
-                get_fill_color="color",
+                "PathLayer",
+                id="trackstack-breadcrumb-path",
+                data=[{"path": positions}],
+                get_path="path",
+                get_color=[30, 91, 183],
+                width_min_pixels=3,
             )
         )
-        st.pydeck_chart(_deck(layers, positions), key="tracking_breadcrumb_map")
-    else:
-        st.info("The pings in this interval have no map coordinates.")
-    st.dataframe(rows, column_order=("ping_id", "ts", "speed_kph", "trip_ids"), hide_index=True)
+    layers.append(
+        pdk.Layer(
+            "ScatterplotLayer",
+            id="trackstack-breadcrumb-endpoints",
+            data=endpoints,
+            get_position="position",
+            radius_min_pixels=_DOT_PIXELS,
+            radius_max_pixels=_DOT_PIXELS,
+            get_fill_color="color",
+        )
+    )
+    st.pydeck_chart(_deck(layers, positions), key="tracking_breadcrumb_map")
+    st.dataframe(mapped, column_order=("ping_id", "ts", "speed_kph", "trip_ids"), hide_index=True)
 
 
 def render_daily_ping_counts(load_items: PageLoader) -> None:

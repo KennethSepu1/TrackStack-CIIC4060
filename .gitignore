@@ -8,3 +8,4 @@ __pycache__/
 !.env.example
 .pgpass
 pgpass.conf
+**/.streamlit/secrets.toml
