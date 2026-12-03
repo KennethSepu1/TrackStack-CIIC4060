@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from psycopg.conninfo import conninfo_to_dict
 
-from backend.dao import location_ping, parking_area, road_segment
+from backend.dao import location_ping, parking_area, road_segment, trip
 from backend.dao.user import UserDAO
 from backend.main import app
 
@@ -38,7 +38,7 @@ def database(monkeypatch):
         def fixture_connection():
             return nullcontext(connection)
 
-        for dao_module in (location_ping, parking_area, road_segment):
+        for dao_module in (location_ping, parking_area, road_segment, trip):
             monkeypatch.setattr(dao_module, "get_connection", fixture_connection)
         with connection.transaction(force_rollback=True):
             yield connection
@@ -207,3 +207,33 @@ def test_map_query_validation_does_not_require_database(map_client, query):
 def test_map_requires_authentication():
     with TestClient(app) as client:
         assert client.get("/api/v1/maps/latest-pings").status_code == 401
+
+
+def test_breadcrumb_page_matches_official_ping_and_trip_rows(database, map_client):
+    ping_rows = database.execute(
+        """
+        SELECT vehicle_id, ping_id, ts FROM projectfall2026.location_ping
+        WHERE vehicle_id = (
+            SELECT vehicle_id FROM projectfall2026.location_ping
+            WHERE vehicle_id > 0 AND ts IS NOT NULL
+            GROUP BY vehicle_id ORDER BY count(*) DESC, vehicle_id LIMIT 1
+        ) AND ts IS NOT NULL
+        ORDER BY ts, ping_id
+        """
+    ).fetchall()
+    vehicle_id = ping_rows[0][0]
+    params = {"from_ts": f"{ping_rows[0][2].isoformat()}Z", "to_ts": f"{ping_rows[-1][2].isoformat()}Z", "limit": 2}
+    path = f"/api/v1/tracking/vehicles/{vehicle_id}/breadcrumb"
+    first = map_client.get(path, params=params)
+    second = map_client.get(path, params={**params, "offset": 2})
+    assert first.status_code == second.status_code == 200
+    assert first.json()["count"] == len(ping_rows)
+    items = first.json()["items"] + second.json()["items"]
+    assert [item["ping_id"] for item in items] == [row[1] for row in ping_rows[:4]]
+    for item, (_, _, ts) in zip(items, ping_rows[:4], strict=True):
+        matches = database.execute(
+            """SELECT trip_id FROM projectfall2026.trip
+            WHERE vehicle_id = %s AND %s BETWEEN start_ts AND end_ts ORDER BY trip_id""",
+            (vehicle_id, ts),
+        ).fetchall()
+        assert item["trip_ids"] == [match[0] for match in matches]

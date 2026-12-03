@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 from datetime import datetime
-from typing import Any, Generic, Literal, TypeVar
+from typing import Any, Literal
 
 from fastapi import HTTPException
 from fastapi.responses import JSONResponse
@@ -12,18 +12,10 @@ from backend.dao._geometry import normalize_bbox
 from backend.dao.location_ping import LocationPingDAO
 from backend.dao.parking_area import ParkingAreaDAO
 from backend.dao.road_segment import RoadSegmentDAO
+from backend.handler.pagination import PageQuery
 from backend.handler.responses import call_dao, response
-from backend.handler.validation import BIGINT_MAX
 
-T = TypeVar("T")
 Position = tuple[float, float]
-
-
-class PageQuery(BaseModel):
-    """Select a bounded page of records in stable order."""
-
-    limit: int = Field(100, ge=1, le=1000, description="Maximum items in this page.")
-    offset: int = Field(0, ge=0, le=BIGINT_MAX, description="Number of items to skip.")
 
 
 class MapQuery(PageQuery):
@@ -32,15 +24,6 @@ class MapQuery(PageQuery):
     bbox: str | None = Field(
         None, max_length=256, description="minLon,minLat,maxLon,maxLat in WGS84"
     )
-
-
-class Page(BaseModel, Generic[T]):
-    """A page with the total number of matching records before pagination."""
-
-    items: list[T]
-    limit: int
-    offset: int
-    count: int
 
 
 class Point(BaseModel):

@@ -25,3 +25,9 @@ Store the token in the individual Streamlit session, verify it with `GET /auth/s
 Send the bearer token and optionally `bbox=minLon,minLat,maxLon,maxLat`. Use longitudes from -180 to 180 and latitudes from -90 to 90, with each minimum strictly smaller than its maximum. Boundaries are inclusive. A polygon or line qualifies when it intersects the box. Latest pings are selected by `ts` and then `ping_id` descending before the bbox check. A vehicle whose latest ping is missing a mappable point or lies outside the box is omitted.
 
 Responses have `items`, `limit` (1–1000, default 100), `offset` (default 0), and `count` (whole filtered result). Advance the offset by the number of received items until it reaches `count`. Empty results return `200` with empty `items`. Invalid filters or pagination return `400`. `401` indicates a missing or invalid session. The unfiltered spatial lists may contain `geom: null`. Use the same collection of mappable rows for both the map and table.
+
+## Vehicle breadcrumb
+
+`GET /tracking/vehicles/{vehicle_id}/breadcrumb?from_ts=2026-03-01T12:00:00Z&to_ts=2026-03-01T13:00:00Z` requires a bearer token. Both timestamps require an RFC 3339 offset and the interval includes both ends. The usual `limit`, `offset`, and `count` pagination fields apply. The response includes `vehicle_id` and `items` ordered by `ts` and then `ping_id`, both ascending. Each item contains `ping_id`, `ts`, `geom`, `speed_kph`, `heading_deg`, and `trip_ids`.
+
+A ping belongs to every trip for the same vehicle whose start/end interval contains its timestamp. A ping can return zero or several matching IDs. Collect the IDs across all fetched pages to display the trip IDs for the full trail. A known vehicle with no pings returns `200` with empty items. Invalid identifiers or intervals return `400`. Unknown vehicles return `404`. This endpoint uses the existing Phase II vehicle DAO reads and sorts the complete interval before returning a page.

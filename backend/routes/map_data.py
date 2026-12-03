@@ -9,10 +9,10 @@ from backend.handler.map_data import (
     LatestPing,
     MapDataHandler,
     MapQuery,
-    Page,
     ParkingMapRecord,
     RoadMapRecord,
 )
+from backend.handler.pagination import Page
 from backend.routes.auth import require_session
 
 router = APIRouter(
