@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from psycopg import Error as DatabaseError
 
 from backend.routes import (
+    auth,
     driver,
     location_ping,
     parking_area,
@@ -19,6 +20,7 @@ API_PREFIX = "/api/v1"
 
 app = FastAPI(title="TrackStack Car Tracking API", version="2.0.0")
 for routes in (
+    auth,
     vehicle,
     location_ping,
     trip,

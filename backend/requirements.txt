@@ -1,3 +1,4 @@
 psycopg[binary]==3.3.6
 fastapi==0.162.2
+PyJWT==2.15.1
 uvicorn==0.54.0
