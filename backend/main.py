@@ -9,6 +9,7 @@ from backend.routes import (
     auth,
     driver,
     location_ping,
+    map_data,
     parking_area,
     road_segment,
     trip,
@@ -21,6 +22,7 @@ API_PREFIX = "/api/v1"
 app = FastAPI(title="TrackStack Car Tracking API", version="2.0.0")
 for routes in (
     auth,
+    map_data,
     vehicle,
     location_ping,
     trip,

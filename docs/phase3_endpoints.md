@@ -13,3 +13,15 @@ All paths below are under `/api/v1`. The [Phase II endpoints](phase2_endpoints.m
 Set `TRACKSTACK_SESSION_SECRET` on the API service to a randomly generated secret of at least 32 bytes. Use the same value across API instances and use HTTPS in deployment. Login and session verification return `503` if the key is missing or too short. Keep the key on the API service.
 
 Store the token in the individual Streamlit session, verify it with `GET /auth/session` before displaying protected pages, and send it with requests to the Phase III data endpoints. Clear the session's token and any protected data when the user signs out or when the API returns `401`. Logout discards the token from the client. The signed token expires one hour after issuance.
+
+## Map data
+
+| Method and path | Items | Stable order |
+| --- | --- | --- |
+| `GET /maps/latest-pings` | `vehicle_id`, `plate_number`, `ping_id`, `ts`, `speed_kph`, `geom` (Point) | `vehicle_id` ascending |
+| `GET /maps/parking-areas` | `parking_area_id`, `name`, `capacity`, `created_at`, `geom` (Polygon) | `parking_area_id` ascending |
+| `GET /maps/road-segments` | `road_id`, `name`, `speed_limit_kph`, `created_at`, `geom` (LineString) | `road_id` ascending |
+
+Send the bearer token and optionally `bbox=minLon,minLat,maxLon,maxLat`. Use longitudes from -180 to 180 and latitudes from -90 to 90, with each minimum strictly smaller than its maximum. Boundaries are inclusive. A polygon or line qualifies when it intersects the box. Latest pings are selected by `ts` and then `ping_id` descending before the bbox check. A vehicle whose latest ping is missing a mappable point or lies outside the box is omitted.
+
+Responses have `items`, `limit` (1–1000, default 100), `offset` (default 0), and `count` (whole filtered result). Advance the offset by the number of received items until it reaches `count`. Empty results return `200` with empty `items`. Invalid filters or pagination return `400`. `401` indicates a missing or invalid session. The unfiltered spatial lists may contain `geom: null`. Use the same collection of mappable rows for both the map and table.
