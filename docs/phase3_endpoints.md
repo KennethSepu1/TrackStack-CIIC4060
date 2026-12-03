@@ -32,8 +32,26 @@ Responses have `items`, `limit` (1–1000, default 100), `offset` (default 0), a
 
 A ping belongs to every trip for the same vehicle whose start/end interval contains its timestamp. A ping can return zero or several matching IDs. Collect the IDs across all fetched pages to display the trip IDs for the full trail. A known vehicle with no pings returns `200` with empty items. Invalid identifiers or intervals return `400`. Unknown vehicles return `404`. This endpoint uses the existing Phase II vehicle DAO reads and sorts the complete interval before returning a page.
 
+## Daily ping counts
+
+`GET /tracking/daily-ping-counts?limit=2&offset=0` requires a bearer token. Each item contains a UTC date (`YYYY-MM-DD`) and the number of recorded pings on that date. Dates appear oldest first. Pings without a timestamp and dates with no recorded pings are omitted.
+
+This example shows the first two dates in a seven-day result.
+
+```json
+{
+  "items": [
+    {"date": "2026-03-01", "ping_count": 120},
+    {"date": "2026-03-02", "ping_count": 97}
+  ],
+  "limit": 2,
+  "offset": 0,
+  "count": 7
+}
+```
+
+`limit` defaults to 100 and accepts 1–1000. `offset` defaults to 0 and must be nonnegative. `count` is the total number of dates. Advance the offset by the number of returned items until it reaches `count`. An empty page returns `200` with `items: []`. Invalid pagination returns `400`, and a missing or invalid session returns `401`.
+
 ## Tracking page integration
 
 Register `render_latest_pings`, `render_breadcrumb`, and `render_daily_ping_counts` from `web_application/tracking_views.py` behind the Streamlit application's shared session gate. Pass each renderer a loader taking a path relative to `/api/v1` and a mapping of query parameters. The shared HTTP client should send the bearer token and return the combined `items` across every page. Route an expired session back to sign-in, raise `LookupError` for an unknown vehicle, and raise `RuntimeError` on a failed or incomplete page. The tracking pages were tested with Streamlit 1.67 and PyDeck 0.9.3.
-
-The [daily count DAO](phase3_dao_contract.md#daily-ping-counts) is ready for the tracking handler. The proposed `GET /tracking/daily-ping-counts` endpoint in #37 uses one `{"date": "2026-03-01", "ping_count": 120}` item per UTC date, ordered by date ascending. Register the chart after the endpoint is available.

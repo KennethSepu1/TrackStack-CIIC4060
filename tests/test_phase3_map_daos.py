@@ -13,7 +13,6 @@ from backend.dao import location_ping, parking_area, road_segment, trip
 from backend.dao.user import UserDAO
 from backend.main import app
 
-
 # The official tracking dataset is far from this region.
 MAP_BBOX = (150, 70, 151, 71)
 EMPTY_BBOX = (155, 70, 156, 71)
@@ -255,6 +254,36 @@ def test_daily_ping_counts_match_official_dataset(database):
     rows = dao.list_daily_ping_counts(limit=len(expected), offset=0)
     assert [(row["date"], row["ping_count"]) for row in rows] == expected
     assert dao.count_daily_ping_days() == len(expected)
+
+
+def test_daily_ping_counts_api_returns_every_official_date(database, map_client):
+    expected = database.execute(
+        """
+        SELECT date_trunc('day', ts)::date AS ping_day, count(ts)
+        FROM projectfall2026.location_ping
+        WHERE ts IS NOT NULL
+        GROUP BY ping_day
+        ORDER BY ping_day
+        """
+    ).fetchall()
+    assert len(expected) > 1
+
+    path = "/api/v1/tracking/daily-ping-counts"
+    limit = 2
+    items = []
+    for offset in range(0, len(expected), limit):
+        result = map_client.get(path, params={"limit": limit, "offset": offset})
+        assert result.status_code == 200
+        page = result.json()
+        assert (page["limit"], page["offset"], page["count"]) == (limit, offset, len(expected))
+        items.extend(page["items"])
+
+    assert items == [
+        {"date": day.isoformat(), "ping_count": count} for day, count in expected
+    ]
+    empty = map_client.get(path, params={"offset": len(expected)})
+    assert empty.status_code == 200
+    assert empty.json() == {"items": [], "limit": 100, "offset": len(expected), "count": len(expected)}
 
 
 def test_daily_ping_counts_page_at_utc_midnight_in_non_utc_session(database):

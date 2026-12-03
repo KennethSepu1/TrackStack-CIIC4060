@@ -1,7 +1,7 @@
-"""Phase III breadcrumb queries using the existing vehicle ping and trip DAOs."""
+"""Phase III tracking queries using the existing vehicle ping and trip DAOs."""
 
 from collections.abc import Callable, Iterator
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from fastapi import HTTPException
@@ -42,6 +42,13 @@ class BreadcrumbPage(Page[BreadcrumbPing]):
     vehicle_id: int
 
 
+class DailyPingCount(BaseModel):
+    """The number of recorded pings on one UTC calendar date."""
+
+    date: date
+    ping_count: int
+
+
 def _vehicle_rows(
     fetch: Callable[..., list[dict[str, Any]] | None],
     vehicle_id: int,
@@ -60,7 +67,19 @@ def _vehicle_rows(
 
 
 class TrackingHandler:
-    """Return an ordered trail and associate it with recorded trip intervals."""
+    """Return ordered vehicle trails and daily fleet activity."""
+
+    def daily_ping_counts(self, query: PageQuery) -> Page[DailyPingCount]:
+        """Return one page of UTC daily totals and the full number of dates."""
+        dao = LocationPingDAO()
+        items = call_dao(dao.list_daily_ping_counts, limit=query.limit, offset=query.offset)
+        count = call_dao(dao.count_daily_ping_days)
+        return Page[DailyPingCount].model_validate({
+            "items": items,
+            "limit": query.limit,
+            "offset": query.offset,
+            "count": count,
+        })
 
     def breadcrumb(self, vehicle_id: str, query: BreadcrumbQuery) -> JSONResponse:
         """Validate the interval, sort all matches, and return the requested page."""
