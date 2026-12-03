@@ -13,6 +13,7 @@ from backend.handler.auth import Account
 from backend.main import app
 from backend.routes.auth import require_session
 
+DAILY_COUNTS_PATH = "/api/v1/tracking/daily-ping-counts"
 path = "/api/v1/tracking/vehicles/7/breadcrumb"
 interval = {"from_ts": "2026-03-01T10:00:00-04:00", "to_ts": "2026-03-01T16:00:00Z"}
 
@@ -70,3 +71,17 @@ def test_invalid_time_range_does_not_access_dao(client, updates, monkeypatch):
     monkeypatch.setattr(LocationPingDAO, "list_vehicle_pings", lookup)
     assert client.get(path, params={**interval, **updates}).status_code == 400
     lookup.assert_not_called()
+
+
+@pytest.mark.parametrize("params", [{"limit": 0}, {"limit": 1001}, {"offset": -1}])
+def test_daily_counts_reject_invalid_pagination(client, monkeypatch, params):
+    lookup = Mock()
+    monkeypatch.setattr(LocationPingDAO, "list_daily_ping_counts", lookup)
+
+    assert client.get(DAILY_COUNTS_PATH, params=params).status_code == 400
+    lookup.assert_not_called()
+
+
+def test_daily_counts_require_a_session():
+    with TestClient(app) as test_client:
+        assert test_client.get(DAILY_COUNTS_PATH).status_code == 401
