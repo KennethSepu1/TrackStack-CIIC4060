@@ -31,3 +31,9 @@ Responses have `items`, `limit` (1–1000, default 100), `offset` (default 0), a
 `GET /tracking/vehicles/{vehicle_id}/breadcrumb?from_ts=2026-03-01T12:00:00Z&to_ts=2026-03-01T13:00:00Z` requires a bearer token. Both timestamps require an RFC 3339 offset and the interval includes both ends. The usual `limit`, `offset`, and `count` pagination fields apply. The response includes `vehicle_id` and `items` ordered by `ts` and then `ping_id`, both ascending. Each item contains `ping_id`, `ts`, `geom`, `speed_kph`, `heading_deg`, and `trip_ids`.
 
 A ping belongs to every trip for the same vehicle whose start/end interval contains its timestamp. A ping can return zero or several matching IDs. Collect the IDs across all fetched pages to display the trip IDs for the full trail. A known vehicle with no pings returns `200` with empty items. Invalid identifiers or intervals return `400`. Unknown vehicles return `404`. This endpoint uses the existing Phase II vehicle DAO reads and sorts the complete interval before returning a page.
+
+## Tracking page integration
+
+Register `render_latest_pings`, `render_breadcrumb`, and `render_daily_ping_counts` from `web_application/tracking_views.py` behind the Streamlit application's shared session gate. Pass each renderer a loader taking a path relative to `/api/v1` and a mapping of query parameters. The shared HTTP client should send the bearer token and return the combined `items` across every page. Route an expired session back to sign-in, raise `LookupError` for an unknown vehicle, and raise `RuntimeError` on a failed or incomplete page. The tracking pages were tested with Streamlit 1.67 and PyDeck 0.9.3.
+
+The daily chart awaits the DAO aggregation in #34. Its proposed endpoint is `GET /tracking/daily-ping-counts`, paged with one `{"date": "2026-03-01", "ping_count": 120}` item per UTC date, ordered by date ascending. Register the chart after the endpoint is available.
