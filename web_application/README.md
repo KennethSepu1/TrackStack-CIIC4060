@@ -42,6 +42,27 @@ TRACKSTACK_API_URL=https://trackstack-api-lh8d.onrender.com streamlit run app.py
 
 To use the secrets file instead, copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` and fill in the value. Streamlit only finds that file when you run it from this folder. `secrets.toml` is git-ignored, so don't commit it.
 
+## Deploy on Render
+
+The [Render Blueprint](../render.yaml) defines a Python web service for Streamlit.
+For an existing dashboard-managed setup, use these settings on the Streamlit
+service after the API rollout in the [database changelog](../docs/database_changelog.md#render-database-rollout-41).
+
+| Setting | Value |
+| --- | --- |
+| Branch | `main` |
+| Root directory | `web_application` |
+| Build command | `python -m pip install -r requirements.txt` |
+| Start command | `python -m streamlit run app.py --server.address=0.0.0.0 --server.port="$PORT" --server.headless=true` |
+| Health check path | `/_stcore/health` |
+| `PYTHON_VERSION` | `3.13.17` |
+| `TRACKSTACK_API_URL` | `https://trackstack-api-lh8d.onrender.com` |
+
+Set `TRACKSTACK_SESSION_SECRET` on the API service. After a frontend change,
+redeploy the frontend from its Render service page and check that the live URL
+loads the sign-in screen. Use an authorized project account to verify the
+authenticated pages against the live API.
+
 ## Tests
 
 From the repository root:

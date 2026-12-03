@@ -10,3 +10,20 @@ services:
         fromDatabase:
           name: car-tracking
           property: connectionString
+      - key: TRACKSTACK_SESSION_SECRET
+        generateValue: true
+
+  - type: web
+    name: trackstack-web
+    runtime: python
+    plan: free
+    region: virginia
+    rootDir: web_application
+    buildCommand: python -m pip install -r requirements.txt
+    startCommand: python -m streamlit run app.py --server.address=0.0.0.0 --server.port="$PORT" --server.headless=true
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.17
+      - key: TRACKSTACK_API_URL
+        value: https://trackstack-api-lh8d.onrender.com
