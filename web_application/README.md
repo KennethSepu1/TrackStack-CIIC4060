@@ -44,6 +44,11 @@ To use the secrets file instead, copy `.streamlit/secrets.toml.example` to `.str
 
 ## Deploy on Render
 
+The [published Streamlit service](https://trackstack-web-i04c.onrender.com/) uses
+`trackstack-api-lh8d.onrender.com` as its API. The Render Dashboard build command
+installs `web_application/requirements.txt` and its start command changes to
+`web_application` before running Streamlit.
+
 The [Render Blueprint](../render.yaml) defines a Python web service for Streamlit.
 For an existing dashboard-managed setup, use these settings on the Streamlit
 service after the API rollout in the [database changelog](../docs/database_changelog.md#render-database-rollout-41).
