@@ -16,17 +16,16 @@ All three run on Render, in the order Streamlit → REST API → PostgreSQL/Post
 | Kenneth Sepulveda | DAOs, schema and Render deployment    | Account migration and DAO; latest ping, parking, road and daily count queries                                    |
 | Wilson Morales    | Testing, validation and documentation | Streamlit foundation (signup, login, session gate); parking and road maps; acceptance tests and documentation  |
 
-TODO (#41): add who deployed each Phase III service.
+Kenneth Sepulveda deployed the Streamlit frontend and Phase III API on Render
+and applied the account migration to the existing PostgreSQL service.
 
 ## Live services
 
 | Service       | Address                                                                                                     |
 | ------------- | ----------------------------------------------------------------------------------------------------------- |
-| Web app       | TODO (#41): live Streamlit URL                                                                              |
+| Web app       | <https://trackstack-web-i04c.onrender.com/>                                                                  |
 | REST API      | <https://trackstack-api-lh8d.onrender.com>, with docs at `/docs` and a health check at `/health`            |
 | Database      | Render PostgreSQL 17 + PostGIS. See [Database access](#database-access)                                     |
-
-TODO (#41): confirm that the REST API address above serves the Phase III endpoints.
 
 On the Render free tier, a sleeping service can take about a minute to answer the first request.
 
@@ -122,7 +121,9 @@ To remove the database, run `docker compose -p ciic4060-stage2 down -v`. All tes
 
 Before you use `ALLOW_WRITES=1`, make sure the API you are testing was started with the Docker `DATABASE_URL`. The [Phase III acceptance checklist](docs/phase3_acceptance_checklist.md) maps every acceptance criterion in the spec to a test or a manual check, and records the local and cloud results.
 
-TODO (#41): record the cloud acceptance results in the checklist and summarize them here.
+The December 3, 2026 cloud run verified signup and login, the maps and matching
+tables, the breadcrumb trail, and the daily ping chart. All 133 read-only Phase II
+API tests passed against Render. See the [cloud run log](docs/phase3_acceptance_checklist.md#cloud-run-log).
 
 ## Deployment
 
@@ -130,11 +131,11 @@ TODO (#41): record the cloud acceptance results in the checklist and summarize t
 | -------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
 | Database | Render PostgreSQL 17 with PostGIS                                                                                        | n/a                                          |
 | API      | Docker web service from the root `Dockerfile`, which builds only `backend/`. Defined in [render.yaml](render.yaml)       | `DATABASE_URL`, `TRACKSTACK_SESSION_SECRET`  |
-| Web app  | TODO (#41): Python web service with root directory `web_application`, build command `pip install -r requirements.txt` and start command `streamlit run app.py --server.port $PORT --server.address 0.0.0.0` | `TRACKSTACK_API_URL`                         |
+| Web app  | Python 3.13 web service with a start command that runs Streamlit from `web_application/`. See the [Render settings](web_application/README.md#deploy-on-render) | `TRACKSTACK_API_URL`, `PYTHON_VERSION` |
 
-- The API runs no migrations or data loads at startup. Database changes are applied by hand, as described in the [changelog](docs/database_changelog.md). The Phase III account migration on Render is tracked in #41.
-- `render.yaml` sets only `DATABASE_URL`. Set `TRACKSTACK_SESSION_SECRET` on the API service in the Render dashboard.
-- To redeploy a service, push to `main` if auto-deploy is on, or use **Manual Deploy → Deploy latest commit** in the Render dashboard. Then check its live URL. TODO (#41): confirm whether auto-deploy is on for each service.
+- Apply database changes by hand using the [changelog](docs/database_changelog.md#render-database-rollout-41). The Phase III account migration is applied to Render PostgreSQL.
+- The API Blueprint binds `DATABASE_URL` to `car-tracking` and generates `TRACKSTACK_SESSION_SECRET` if it is missing. The separate Streamlit service is maintained in the Render dashboard.
+- Both services report auto-deploy enabled for `main`. For a manual rollout, choose **Manual Deploy → Deploy latest commit** on the corresponding Render service and check its live URL after the deployment reaches **Live**.
 
 The [oral exam runbook](docs/oral_exam_runbook.md) has the demo sequence and a change-and-redeploy rehearsal.
 

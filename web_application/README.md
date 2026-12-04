@@ -49,17 +49,16 @@ The [published Streamlit service](https://trackstack-web-i04c.onrender.com/) use
 installs `web_application/requirements.txt` and its start command changes to
 `web_application` before running Streamlit.
 
-The [Render Blueprint](../render.yaml) defines a Python web service for Streamlit.
-For an existing dashboard-managed setup, use these settings on the Streamlit
-service after the API rollout in the [database changelog](../docs/database_changelog.md#render-database-rollout-41).
+The Streamlit service is managed in the Render dashboard. It uses the API
+rollout in the [database changelog](../docs/database_changelog.md#render-database-rollout-41).
 
 | Setting | Value |
 | --- | --- |
 | Branch | `main` |
-| Root directory | `web_application` |
-| Build command | `python -m pip install -r requirements.txt` |
-| Start command | `python -m streamlit run app.py --server.address=0.0.0.0 --server.port="$PORT" --server.headless=true` |
-| Health check path | `/_stcore/health` |
+| Root directory | Repository root |
+| Build command | `python -m pip install -r web_application/requirements.txt` |
+| Start command | `cd web_application && exec python -m streamlit run app.py --server.address=0.0.0.0 --server.port="$PORT" --server.headless=true` |
+| Streamlit health endpoint | `/_stcore/health` |
 | `PYTHON_VERSION` | `3.13.17` |
 | `TRACKSTACK_API_URL` | `https://trackstack-api-lh8d.onrender.com` |
 

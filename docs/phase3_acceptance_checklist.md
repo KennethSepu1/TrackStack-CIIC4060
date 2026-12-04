@@ -90,11 +90,15 @@ Write tests skip themselves for any address that isn't local, so this run only r
 
 ## Cloud run log
 
-TODO (#41): add one row for each cloud run.
-
 | Date | Frontend URL | API URL | Run | Result |
 | --- | --- | --- | --- | --- |
-| | | | | |
+| 2026-12-03 | [TrackStack](https://trackstack-web-i04c.onrender.com/) | [TrackStack API](https://trackstack-api-lh8d.onrender.com/docs) | #41 rollout. Frontend `45358f5`, updated API `ef6c687` | A real project account signed up and logged in through Streamlit. Parking and road maps loaded 224 and 4,088 records with matching tables. Latest pings and a vehicle breadcrumb with trip IDs rendered, and the daily chart loaded 28,041 pings across 62 UTC days. The deployed API passed 133 read-only Phase II tests. |
+
+The rollout replaced API revision `086e6d5` with `ef6c687`. The public frontend
+then completed signup, login and requests to the new map and tracking endpoints.
+The [database changelog](database_changelog.md#render-database-rollout-41) records
+the backup, restore verification and migration. Road IDs 4087 and 4088 were
+already present in Render before the rollout.
 
 ## Failures and retests
 

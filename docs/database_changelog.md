@@ -110,7 +110,15 @@ file outside the repository. [Render database connections](https://render.com/do
    additive account table. Use a fresh database as the target for backup
    restoration if database recovery is required.
 
-The local rollout rehearsal restored a PostgreSQL 17/PostGIS backup to an empty
-database and validated its contents. The account migration preserved all 32,752
-official tracking records on the local Phase II database. The Render rollout is
-tracked separately in #41.
+On December 3, 2026, a custom-format export of `car-tracking` (PostgreSQL 17.11,
+PostGIS 3.6.2) was restored to a disposable database. The restore matched the
+counts and fingerprints of all 11 production tracking tables. The two extra
+road rows with IDs 4087 and 4088 existed before the rollout. Excluding them from
+the disposable copy allowed the ETL validator to confirm all 32,752 official
+records, including IDs and geometry.
+
+The account migration passed on the restored copy and was then applied to
+Render. The 11 production tracking tables matched their pre-migration
+fingerprints. A signup through the live frontend persisted an account and
+allowed login. The [cloud run log](phase3_acceptance_checklist.md#cloud-run-log)
+records the deployed API and frontend checks.
