@@ -21,7 +21,7 @@ This takes about 10 minutes. Every step uses the live URLs. The details for each
 | 3 | **Login** with a wrong password, then with the right one | "Incorrect email or password.", then the Tracking and Maps pages |
 | 4 | **Maps › Parking areas**. Select a polygon | 224 areas. The selected area's ID and capacity are shown |
 | 5 | Apply bbox `-67.145,18.195,-67.135,18.205` | 56 areas, the same on the map and in the table |
-| 6 | **Maps › Road segments**. Select a line, then apply the same bbox | 4,088 roads before the filter (see [Road count](#road-count)). The street name and speed limit, then 183 roads on the map and in the table |
+| 6 | **Maps › Road segments**. Select a line, then apply the same bbox | 4,086 roads before the filter (see [Road count](#road-count)). The street name and speed limit, then 183 roads on the map and in the table |
 | 7 | **Tracking › Latest pings**. Select a dot | 30 vehicles, one row each. Shows `vehicle_id`, `plate_number`, `ping_id`, `ts` and `speed_kph` |
 | 8 | Apply bbox `-67.15,18.18,-67.13,18.21` | 7 vehicles. Vehicle 4 is not shown although it has older pings in the box ([M6](phase3_acceptance_checklist.md#m6-latest-pings-bbox)) |
 | 9 | **Tracking › Vehicle breadcrumb**: vehicle `1`, start `2025-11-10T02:56:53Z`, end `2025-11-10T03:08:05Z` | A trail from green to red, 225 rows in the table, and "Trip ID: 8" |
@@ -32,7 +32,7 @@ To confirm step 9 from the API, open <https://trackstack-api-lh8d.onrender.com/a
 
 ### Road count
 
-Render has 4,088 road segments. The Phase I dataset and local Docker have 4,086. The extra rows are IDs 4087 and 4088 ("NET Road …", created on November 15 and 19, 2026). They are not Phase I data. They lie outside the demo bbox, so steps 5 and 6 still show 56 and 183. See [Failures and retests](phase3_acceptance_checklist.md#failures-and-retests).
+Render and the Phase I dataset both have 4,086 road segments. The two extra rows previously observed in Render were backed up and removed. See [Failures and retests](phase3_acceptance_checklist.md#failures-and-retests).
 
 ## Change-and-redeploy rehearsal
 

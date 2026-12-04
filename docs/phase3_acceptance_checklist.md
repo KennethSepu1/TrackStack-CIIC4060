@@ -74,8 +74,8 @@ Write tests skip themselves for any address that isn't local, so this run only r
 | 18 | The frontend is a separate Streamlit project, and all data goes through the REST API | `rules::test_web_application_imports_no_database_driver_orm_or_backend_code`, `test_web_application_contains_no_sql_or_database_settings`, `test_web_application_requirements_have_no_database_driver_orm_or_matplotlib`<br>All `web/` tests run against a fake HTTP layer only | [M9](#m9-separation-and-services) | Pass | Pass 2026-12-03: the live web code matches `main`, which the `rules` tests check |
 | 19 | The API follows MVC and handler/DAO in Python, with no ORM | `rules::test_no_orm_or_matplotlib_anywhere_in_the_project`<br>Code layout: `backend/routes` → `backend/handler` → `backend/dao`, and all SQL is in `backend/dao` | [M9](#m9-separation-and-services) | Pass | Pass 2026-12-03: the live API code (`ef6c687`) matches `main` in `backend/` |
 | 20 | Existing Phase II endpoints still work. matplotlib and ORMs are not used | `api/` (401 tests, which call all 39 Phase II operations, including current-location 200/204/400/404 and road GeoJSON 200/400/422)<br>`unit/test_handlers.py::test_all_39_operations_are_registered`<br>`rules::test_no_orm_or_matplotlib_anywhere_in_the_project` | Read-only `api/` run against the cloud API | Pass | Pass 2026-12-03 (API): 133 passed, 268 write tests skipped |
-| 21 | The database is PostgreSQL 17 with PostGIS and holds the valid Phase I dataset | Docker runs `postgis/postgis:17-3.5` (PostgreSQL 17.5, PostGIS 3.5.2). `python -m ETL validate --schema projectfall2026` passed with 32,752 rows in 11 tables. Also `tests/test_database.py` | [M10](#m10-cloud-database) | Pass | Open: all Phase I rows match, but Render has 2 extra road rows. See [Failures and retests](#failures-and-retests) |
-| 22 | The PostgreSQL/PostGIS database is deployed in the cloud and used by the running app | Cloud only | [M10](#m10-cloud-database) | n/a | Pass 2026-12-03 (API): the live API returns Render-only road IDs 4087 and 4088 |
+| 21 | The database is PostgreSQL 17 with PostGIS and holds the valid Phase I dataset | Docker runs `postgis/postgis:17-3.5` (PostgreSQL 17.5, PostGIS 3.5.2). `python -m ETL validate --schema projectfall2026` passed with 32,752 rows in 11 tables. Also `tests/test_database.py` | [M10](#m10-cloud-database) | Pass | Pass after cleanup: Render reports 4,086 roads and the official road GeoJSON matches the pre-cleanup fingerprint. See [Failures and retests](#failures-and-retests) |
+| 22 | The PostgreSQL/PostGIS database is deployed in the cloud and used by the running app | Cloud only | [M10](#m10-cloud-database) | n/a | Pass 2026-12-03 (API): the live API reads the deployed tracking dataset |
 | 23 | The REST API is deployed in the cloud and talks to the cloud database | Cloud only | [M9](#m9-separation-and-services) | n/a | Pass 2026-12-03 (API): `/health` is ok and `/docs` lists 47 operations |
 | 24 | The Streamlit app is deployed in the cloud and talks to the cloud API | Cloud only | [M9](#m9-separation-and-services) | n/a | Pass 2026-12-03 (manual): every page loaded data from the live API |
 | 25 | When asked in a live test, the team makes a database, API or frontend change, redeploys and shows it on the live service | Cloud only | [Oral exam runbook](oral_exam_runbook.md#change-and-redeploy-rehearsal) | n/a | Open: not rehearsed on the cloud yet |
@@ -106,7 +106,7 @@ already present in Render before the rollout.
 
 | Date | Check | What failed | Fix (PR or commit) | Retest date and result |
 | --- | --- | --- | --- | --- |
-| 2026-12-03 | Row 21, [M4](#m4-road-segments) | Render has 4,088 road segments, but the Phase I dataset has 4,086. The extra rows are IDs 4087 (`NET Road 718E1436`) and 4088 (`NET Road 20833E48`), created on 2026-11-15 and 2026-11-19, both 80 km/h with the same two-point line. All 4,086 Phase I roads match the dataset in name, speed limit and geometry. | None yet. The team decides | |
+| 2026-12-03 | Row 21, [M4](#m4-road-segments) | Render has 4,088 road segments, but the Phase I dataset has 4,086. The extra rows are IDs 4087 (`NET Road 718E1436`) and 4088 (`NET Road 20833E48`), created on 2026-11-15 and 2026-11-19, both 80 km/h with the same two-point line. All 4,086 Phase I roads match the dataset in name, speed limit and geometry. | Backed up and removed only IDs 4087 and 4088 | Pass: Render reports 4,086, both IDs return 404, and the official road GeoJSON fingerprint is unchanged |
 
 ## Manual checks
 
@@ -147,7 +147,7 @@ This creates one `user_account` row, as the spec requires. It is not tracking da
 
 ### M4. Road segments
 
-1. Open **Maps › Road segments**. The caption says "4086 road segments with no bounding box filter, on the map and in the table." On Render it says 4088. See [Failures and retests](#failures-and-retests).
+1. Open **Maps › Road segments**. The caption says "4086 road segments with no bounding box filter, on the map and in the table." This count applies to Docker and Render after cleanup.
 2. Select a line. **Selected road segment** shows its street name and speed limit.
 3. Apply `-67.145,18.195,-67.135,18.205`. Expect 183 road segments on the map and in the table. `GET /api/v1/maps/road-segments` with the same bbox should return `count` 183.
 

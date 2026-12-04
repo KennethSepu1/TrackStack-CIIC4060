@@ -124,8 +124,8 @@ Before you use `ALLOW_WRITES=1`, make sure the API you are testing was started w
 
 The December 3, 2026 cloud runs verified signup and login, the maps and matching
 tables, latest pings with a bbox filter, the breadcrumb trail, and the daily ping
-chart. All 133 read-only Phase II API tests passed against Render. Render has two
-road segments that are not in the Phase I data (IDs 4087 and 4088). See the
+chart. All 133 read-only Phase II API tests passed against Render. Render now reports all 4,086
+official road segments after the two extra rows (IDs 4087 and 4088) were removed. See the
 [cloud run log](docs/phase3_acceptance_checklist.md#cloud-run-log) and
 [failures](docs/phase3_acceptance_checklist.md#failures-and-retests).
 
