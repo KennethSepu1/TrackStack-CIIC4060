@@ -70,6 +70,7 @@ Only the names are listed here. Never commit their values.
 | `TRACKSTACK_SESSION_SECRET` | API              | Key that signs login tokens, at least 32 random bytes. Without it, login returns 503        |
 | `PORT`                      | API container    | Port to listen on. Render sets it, and the default is 8000                                  |
 | `TRACKSTACK_API_URL`        | Web app          | API address without `/api/v1`. Read from the environment, then `web_application/.streamlit/secrets.toml`. Defaults to `http://127.0.0.1:8000` |
+| `PYTHON_VERSION`            | Web app on Render | Python version for the Render build. Set to `3.13.17`                                      |
 | `TEST_DATABASE_URL`         | Tests            | Local Docker database for the integration tests                                             |
 | `API_BASE_URL`              | Tests            | API for `tests/api`. Defaults to `http://127.0.0.1:8000`                                     |
 | `ALLOW_WRITES`              | Tests            | Set to `1` to run the write tests in `tests/api`. They are skipped for addresses that aren't local |
@@ -121,9 +122,12 @@ To remove the database, run `docker compose -p ciic4060-stage2 down -v`. All tes
 
 Before you use `ALLOW_WRITES=1`, make sure the API you are testing was started with the Docker `DATABASE_URL`. The [Phase III acceptance checklist](docs/phase3_acceptance_checklist.md) maps every acceptance criterion in the spec to a test or a manual check, and records the local and cloud results.
 
-The December 3, 2026 cloud run verified signup and login, the maps and matching
-tables, the breadcrumb trail, and the daily ping chart. All 133 read-only Phase II
-API tests passed against Render. See the [cloud run log](docs/phase3_acceptance_checklist.md#cloud-run-log).
+The December 3, 2026 cloud runs verified signup and login, the maps and matching
+tables, latest pings with a bbox filter, the breadcrumb trail, and the daily ping
+chart. All 133 read-only Phase II API tests passed against Render. Render has two
+road segments that are not in the Phase I data (IDs 4087 and 4088). See the
+[cloud run log](docs/phase3_acceptance_checklist.md#cloud-run-log) and
+[failures](docs/phase3_acceptance_checklist.md#failures-and-retests).
 
 ## Deployment
 
