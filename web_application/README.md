@@ -13,7 +13,7 @@ The Streamlit frontend for the TrackStack API. It is a separate project from `ba
 
 ## Run locally
 
-1. Start the local Docker database and the API from the repository root by following "Local database" in the [main README](../README.md). Before starting the API, set `TRACKSTACK_SESSION_SECRET` to a random value of at least 32 bytes ([Phase III API](../docs/phase3_endpoints.md)), or login returns 503:
+1. Start the local Docker database and the API from the repository root by following [Run locally](../README.md#run-locally) in the main README. Before starting the API, set `TRACKSTACK_SESSION_SECRET` to a random value of at least 32 bytes ([Phase III API](../docs/phase3_endpoints.md)), or login returns 503:
 
    ```sh
    export TRACKSTACK_SESSION_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
