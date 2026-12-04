@@ -1,34 +1,42 @@
-# Car Tracking Phase II
+# Car Tracking (TrackStack)
 
-A FastAPI REST API over PostgreSQL 17 with PostGIS, hosted on Render. Requests go through routes, then handlers, then DAOs. All SQL is in `backend/dao`, and no ORM is used. Phase I loaded the 11 Car Tracking Parquet files into the database.
+TrackStack tracks vehicles in the Mayagüez area and shows the data on maps, tables and charts. It is built in three layers:
+
+1. **Phase I:** a PostgreSQL 17 + PostGIS database loaded with the official Car Tracking dataset.
+2. **Phase II:** a FastAPI REST API. Requests go through routes, then handlers, then DAOs. All SQL is in `backend/dao`, and no ORM is used.
+3. **Phase III:** a Streamlit web app in [web_application/](web_application/). It gets all of its data through the REST API and never connects to the database.
+
+All three run on Render, in the order Streamlit → REST API → PostgreSQL/PostGIS.
 
 ## Team
 
-| Member            | Role                                       |
-| ----------------- | ------------------------------------------ |
-| Ian Ramos         | FastAPI routes and handlers                |
-| Kenneth Sepulveda | DAOs, schema and Render deployment         |
-| Wilson Morales    | Testing, validation and documentation      |
+| Member            | Phase II                              | Phase III                                                                                                        |
+| ----------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Ian Ramos         | FastAPI routes and handlers           | Auth, map, breadcrumb and daily count endpoints; Streamlit tracking pages                                        |
+| Kenneth Sepulveda | DAOs, schema and Render deployment    | Account migration and DAO; latest ping, parking, road and daily count queries                                    |
+| Wilson Morales    | Testing, validation and documentation | Streamlit foundation (signup, login, session gate); parking and road maps; acceptance tests and documentation  |
 
-## Deployed API
+TODO (#41): add who deployed each Phase III service.
 
-| Item         | Value                                                                                      |
-| ------------ | ------------------------------------------------------------------------------------------ |
-| Base URL     | <https://trackstack-api-lh8d.onrender.com>                                                 |
-| Endpoints    | All 39 under `/api/v1`, for example `/api/v1/vehicles`                                     |
-| Health check | `/health` returns `{"status":"ok"}`                                                        |
-| API docs     | <https://trackstack-api-lh8d.onrender.com/docs>                                            |
+## Live services
 
-The first request can take about a minute, because the Render free tier puts the service to sleep when it's idle.
+| Service       | Address                                                                                                     |
+| ------------- | ----------------------------------------------------------------------------------------------------------- |
+| Web app       | TODO (#41): live Streamlit URL                                                                              |
+| REST API      | <https://trackstack-api-lh8d.onrender.com>, with docs at `/docs` and a health check at `/health`            |
+| Database      | Render PostgreSQL 17 + PostGIS. See [Database access](#database-access)                                     |
 
-The full endpoint contract is in [docs/phase2_endpoints.md](docs/phase2_endpoints.md). Trip time filters return trips that overlap the requested range. The default page size is 20, or 15000 for `/api/v1/road-segments/geojson`.
+TODO (#41): confirm that the REST API address above serves the Phase III endpoints.
 
-See [Phase III API](docs/phase3_endpoints.md) for signup, login, session verification, and the `TRACKSTACK_SESSION_SECRET` environment variable.
+On the Render free tier, a sleeping service can take about a minute to answer the first request.
+
+The API has 39 Phase II operations under `/api/v1`, listed in [docs/phase2_endpoints.md](docs/phase2_endpoints.md). Trip time filters return trips that overlap the requested range. The default page size is 20, or 15000 for `/api/v1/road-segments/geojson`. The Phase III additions (signup, login, session, map data, breadcrumb, daily counts) are in [docs/phase3_endpoints.md](docs/phase3_endpoints.md). They require a bearer token, and the Phase II endpoints keep their original contracts.
 
 ## Database access
 
 | Setting  | Value                                                     |
 | -------- | --------------------------------------------------------- |
+| Service  | Render PostgreSQL `car-tracking`                          |
 | Host     | `dpg-db8p4eks728c73aic0f0-a.virginia-postgres.render.com` |
 | Port     | `5432`                                                    |
 | Database | `car_tracking_o82k`                                       |
@@ -37,66 +45,98 @@ See [Phase III API](docs/phase3_endpoints.md) for signup, login, session verific
 | Schema   | `projectfall2026`                                         |
 | SSL mode | `require`                                                 |
 
-PostgreSQL 17 with PostGIS. Geometry is stored in SRID 4326.
+Geometry is stored in SRID 4326. Schema and data changes are recorded in the [database changelog](docs/database_changelog.md).
 
-## Setup
+## Web application
 
-Use Python 3.11 or later and run commands from the repository root.
+After login, the app has these pages:
 
-```sh
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements-dev.txt
-```
+| Section  | Page               | Shows                                                                                       |
+| -------- | ------------------ | ------------------------------------------------------------------------------------------- |
+| Tracking | Latest pings       | Each vehicle's most recent ping on a map and in a matching table, with a bbox filter         |
+| Tracking | Vehicle breadcrumb | One vehicle's trail between two timestamps, and the trip IDs it belongs to                  |
+| Tracking | Daily ping counts  | A bar chart of pings per UTC day                                                            |
+| Maps     | Parking areas      | Parking polygons, the selected area's ID and capacity, a bbox filter and a matching table   |
+| Maps     | Road segments      | Road lines, the selected road's street name and speed limit, a bbox filter and a matching table |
 
-## Local database
+Logged-out visitors see only **Login** and **Sign up**. More detail is in [web_application/README.md](web_application/README.md).
 
-All testing and data changes use Docker, never Render.
+## Environment variables
 
-```sh
-scripts/setup_test_db.sh
-export DATABASE_URL='postgresql://etl_test:local_test_only@127.0.0.1:55433/ciic4060_test'
-```
+Only the names are listed here. Never commit their values.
 
-The script rebuilds the database from scratch on every run:
+| Name                        | Used by          | Purpose                                                                                     |
+| --------------------------- | ---------------- | ------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`              | API, ETL         | PostgreSQL connection string                                                                |
+| `TRACKSTACK_SESSION_SECRET` | API              | Key that signs login tokens, at least 32 random bytes. Without it, login returns 503        |
+| `PORT`                      | API container    | Port to listen on. Render sets it, and the default is 8000                                  |
+| `TRACKSTACK_API_URL`        | Web app          | API address without `/api/v1`. Read from the environment, then `web_application/.streamlit/secrets.toml`. Defaults to `http://127.0.0.1:8000` |
+| `TEST_DATABASE_URL`         | Tests            | Local Docker database for the integration tests                                             |
+| `API_BASE_URL`              | Tests            | API for `tests/api`. Defaults to `http://127.0.0.1:8000`                                     |
+| `ALLOW_WRITES`              | Tests            | Set to `1` to run the write tests in `tests/api`. They are skipped for addresses that aren't local |
+| `PYTHON`                    | Setup script     | Optional Python interpreter for `scripts/setup_test_db.sh`                                  |
 
-1. It starts PostgreSQL 17 and PostGIS 3.5 on port `55433`.
-2. It loads the Phase I data.
-3. It applies [SQL/phase2_schema_and_ids.sql](SQL/phase2_schema_and_ids.sql), which moves the tables to `projectfall2026` and adds generated IDs.
-4. It applies [SQL/phase3_user_accounts.sql](SQL/phase3_user_accounts.sql) to create the account table. The [database changelog](docs/database_changelog.md) describes the migration.
+## Run locally
 
-On Windows, run it from Git Bash or WSL. To remove it, run `docker compose -p ciic4060-stage2 down -v`.
+Use Python 3.11 or later. Run the commands from the repository root unless a step says otherwise. On Windows, use Git Bash or WSL.
 
-Run the API locally:
+1. Install the dependencies:
 
-```sh
-python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
-```
+   ```sh
+   python3 -m venv .venv
+   source .venv/bin/activate
+   python -m pip install -r requirements-dev.txt -r web_application/requirements.txt
+   ```
 
-See the [Phase III DAO integration guide](docs/phase3_dao_contract.md) for the account and map contracts.
+2. Build the local database. It runs in Docker on port `55433` with the Phase I data and every migration. The script rebuilds it from scratch on each run.
 
-## API tests
+   ```sh
+   scripts/setup_test_db.sh
+   export DATABASE_URL='postgresql://etl_test:local_test_only@127.0.0.1:55433/ciic4060_test'
+   export TEST_DATABASE_URL="$DATABASE_URL"
+   ```
 
-`tests/api` sends HTTP requests to a running API.
+3. Start the API:
 
-| Variable        | Purpose                                                                                       |
-| --------------- | --------------------------------------------------------------------------------------------- |
-| `API_BASE_URL`  | API to test. Defaults to `http://127.0.0.1:8000`                                              |
-| `ALLOW_WRITES`  | Set to `1` to run POST, PUT and DELETE tests. Local only: ignored for non-loopback URLs       |
+   ```sh
+   export TRACKSTACK_SESSION_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+   python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+   ```
 
-Full run against the local API and Docker database:
+4. In a second terminal, start the web app. It opens at <http://localhost:8501> and uses the local API.
 
-```sh
-ALLOW_WRITES=1 python -m pytest tests/api -q
-```
+   ```sh
+   cd web_application
+   streamlit run app.py
+   ```
 
-Read-only run against the deployed API:
+To remove the database, run `docker compose -p ciic4060-stage2 down -v`. All test writes and data changes go to this Docker database, never to Render.
 
-```sh
-API_BASE_URL=https://trackstack-api-lh8d.onrender.com python -m pytest tests/api -q
-```
+## Tests
 
-The ETL and database tests run with `TEST_DATABASE_URL` set to the Docker URL above: `python -m pytest tests -q --ignore=tests/api`.
+| Run | Command |
+| --- | --- |
+| Unit, web and Docker database tests | `python -m pytest tests -q --ignore=tests/api` |
+| Phase II API suite, with writes, against the local API | `ALLOW_WRITES=1 python -m pytest tests/api -q` |
+| Phase II API suite, read-only, against the deployed API | `API_BASE_URL=https://trackstack-api-lh8d.onrender.com python -m pytest tests/api -q` |
+
+Before you use `ALLOW_WRITES=1`, make sure the API you are testing was started with the Docker `DATABASE_URL`. The [Phase III acceptance checklist](docs/phase3_acceptance_checklist.md) maps every acceptance criterion in the spec to a test or a manual check, and records the local and cloud results.
+
+TODO (#41): record the cloud acceptance results in the checklist and summarize them here.
+
+## Deployment
+
+| Service  | How it runs on Render                                                                                                    | Environment variables                        |
+| -------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
+| Database | Render PostgreSQL 17 with PostGIS                                                                                        | n/a                                          |
+| API      | Docker web service from the root `Dockerfile`, which builds only `backend/`. Defined in [render.yaml](render.yaml)       | `DATABASE_URL`, `TRACKSTACK_SESSION_SECRET`  |
+| Web app  | TODO (#41): Python web service with root directory `web_application`, build command `pip install -r requirements.txt` and start command `streamlit run app.py --server.port $PORT --server.address 0.0.0.0` | `TRACKSTACK_API_URL`                         |
+
+- The API runs no migrations or data loads at startup. Database changes are applied by hand, as described in the [changelog](docs/database_changelog.md). The Phase III account migration on Render is tracked in #41.
+- `render.yaml` sets only `DATABASE_URL`. Set `TRACKSTACK_SESSION_SECRET` on the API service in the Render dashboard.
+- To redeploy a service, push to `main` if auto-deploy is on, or use **Manual Deploy → Deploy latest commit** in the Render dashboard. Then check its live URL. TODO (#41): confirm whether auto-deploy is on for each service.
+
+The [oral exam runbook](docs/oral_exam_runbook.md) has the demo sequence and a change-and-redeploy rehearsal.
 
 ## Phase I loading and validation
 
@@ -106,10 +146,13 @@ python -m ETL load --data-dir phase1_official_dataset --schema public --batch-si
 python -m ETL validate --schema projectfall2026
 ```
 
-`load` imports the tables in dependency order and converts EWKB geometry, requiring SRID 4326. It runs in one transaction and compares every stored value with the Parquet data, so any error rolls it back. `validate` checks existing data without inserting anything. Both read `DATABASE_URL`.
+`load` imports the tables in dependency order in one transaction and compares every stored value with the Parquet data. `validate` checks existing data without inserting anything. Both read `DATABASE_URL`. The Render data passed validation for all 11 tables and 32,752 records, and the Phase II migration was applied to Render on November 7, 2026. See [VALIDATION.md](VALIDATION.md).
 
-The Render data passed validation for all 11 tables and 32,752 records. The Phase II migration was applied to Render on November 7, 2026. See [VALIDATION.md](VALIDATION.md).
+## Documentation
 
-## Deployment
-
-The root `Dockerfile` builds only `backend/` with `backend/requirements.txt`. [render.yaml](render.yaml) links the web service to the Render database through `DATABASE_URL`. The app runs no migrations or data loads at startup.
+- [Database changelog](docs/database_changelog.md)
+- [Phase III acceptance checklist](docs/phase3_acceptance_checklist.md)
+- [Oral exam runbook](docs/oral_exam_runbook.md)
+- [Phase II endpoints](docs/phase2_endpoints.md) and [Phase III endpoints](docs/phase3_endpoints.md)
+- [Phase III DAO integration guide](docs/phase3_dao_contract.md)
+- [Phase I validation](VALIDATION.md)
